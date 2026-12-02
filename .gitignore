@@ -1,0 +1,28 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Raw dataset (too large for GitHub; download from Kaggle/Dataverse)
+dataset/HAM10000_images_part_1
+dataset/HAM10000_images_part_2
+dataset/HAM10000_metadata.csv
+dataset/splits/
+
+# Trained model weights (large binary files; keep .gitkeep)
+models/*.pth
+models/*.pt
+models/*_best/
+
+# Smoke-test artifacts & local scratch notes
+results/*_smoke/
+commands.txt
+
+# Jupyter & OS files
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,32 @@
+Model: resnet50   |   Test images: 1441
+
+              precision    recall  f1-score   support
+
+       akiec     0.3673    0.5294    0.4337        34
+         bcc     0.7396    0.7978    0.7676        89
+         bkl     0.6707    0.6548    0.6627       168
+          df     0.7500    0.6667    0.7059         9
+         mel     0.4889    0.4521    0.4698       146
+          nv     0.9324    0.9209    0.9267       974
+        vasc     0.7407    0.9524    0.8333        21
+
+    accuracy                         0.8244      1441
+   macro avg     0.6700    0.7106    0.6857      1441
+weighted avg     0.8278    0.8244    0.8254      1441
+
+Per-class sensitivity / specificity / AUC (one-vs-rest)
+class        sens     spec      AUC  support
+akiec      0.5294   0.9780   0.9315       34
+bcc        0.7978   0.9815   0.9808       89
+bkl        0.6548   0.9576   0.9482      168
+df         0.6667   0.9986   0.9889        9
+mel        0.4521   0.9467   0.8615      146
+nv         0.9209   0.8608   0.9598      974
+vasc       0.9524   0.9951   0.9983       21
+
+Accuracy          : 0.8244  (95% CI 0.8050-0.8432)
+Balanced accuracy : 0.7106
+Macro F1          : 0.6857  (95% CI 0.6291-0.7314)
+Weighted F1       : 0.8254
+Macro ROC-AUC     : 0.9527
+Melanoma          : sensitivity 0.4521, specificity 0.9467, AUC 0.8615

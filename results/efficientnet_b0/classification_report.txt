@@ -1,0 +1,32 @@
+Model: efficientnet_b0   |   Test images: 1441
+
+              precision    recall  f1-score   support
+
+       akiec     0.4151    0.6471    0.5057        34
+         bcc     0.7473    0.7640    0.7556        89
+         bkl     0.6582    0.6190    0.6380       168
+          df     0.3333    0.6667    0.4444         9
+         mel     0.4079    0.6370    0.4973       146
+          nv     0.9507    0.8522    0.8988       974
+        vasc     0.9000    0.8571    0.8780        21
+
+    accuracy                         0.7918      1441
+   macro avg     0.6304    0.7204    0.6597      1441
+weighted avg     0.8318    0.7918    0.8064      1441
+
+Per-class sensitivity / specificity / AUC (one-vs-rest)
+class        sens     spec      AUC  support
+akiec      0.6471   0.9780   0.9710       34
+bcc        0.7640   0.9830   0.9844       89
+bkl        0.6190   0.9576   0.9361      168
+df         0.6667   0.9916   0.9273        9
+mel        0.6370   0.8958   0.8795      146
+nv         0.8522   0.9079   0.9543      974
+vasc       0.8571   0.9986   0.9947       21
+
+Accuracy          : 0.7918  (95% CI 0.7703-0.8113)
+Balanced accuracy : 0.7204
+Macro F1          : 0.6597  (95% CI 0.6057-0.7056)
+Weighted F1       : 0.8064
+Macro ROC-AUC     : 0.9496
+Melanoma          : sensitivity 0.6370, specificity 0.8958, AUC 0.8795

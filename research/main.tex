@@ -1,0 +1,237 @@
+\documentclass[10pt,twocolumn]{article}
+\usepackage[letterpaper,top=0.75in,bottom=1in,left=0.7in,right=0.7in,columnsep=0.25in]{geometry}
+\usepackage{mathptmx}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,array,xcolor,float,balance}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=period]{caption}
+\usepackage{titlesec}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+
+\titleformat{\section}{\centering\normalfont\small\scshape}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\small\itshape}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\renewcommand\thesection{\Roman{section}}
+\renewcommand\thesubsection{\thesection.\Alph{subsection}}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+
+% ---- markers for things that must be replaced with real experimental output ----
+\newcommand{\pending}[1]{\textcolor{red}{\textbf{[#1]}}}
+\newcommand{\TBD}{\textcolor{red}{\textbf{TBD}}}
+\newcommand{\resultfig}[3]{% file, width, fallback note
+  \IfFileExists{#1}{\includegraphics[width=#2]{#1}}{\fbox{\parbox{#2}{\centering\vspace{14pt}\pending{Insert #3 after running experiments}\vspace{14pt}}}}}
+
+\title{\vspace{-0.4in}\Large\bfseries An Explainable Deep Learning-Based Framework for Skin Lesion Classification and Risk Scoring Using Dermoscopic Images}
+\author{\normalsize \pending{Student Name}, \pending{Roll No.}\\[-1pt]
+\small Department of Computer Science and Engineering (AI \& ML), \pending{University Name}, \pending{City, Country}\\[-1pt]
+\small \pending{email} \quad Guide: \pending{Guide Name}}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.3in}
+
+\begin{abstract}
+\noindent Automated analysis of dermoscopic images can support the early recognition of skin cancer, but most published classifiers are opaque, are evaluated with inflated metrics when several images of the same lesion leak across data splits, and do not communicate how concerning a prediction is. This paper presents a reproducible framework that (i) classifies dermoscopic images into the seven HAM10000 diagnostic categories using a custom CNN and two ImageNet-pretrained networks (ResNet50 and EfficientNet-B0), (ii) uses a lesion-level, class-stratified split with an enforced zero-overlap check, (iii) converts class probabilities into a transparent, weighted research-prototype risk score with explicit safeguards, and (iv) explains predictions with Grad-CAM. We state clearly that model confidence, the prototype risk score and actual clinical risk are different quantities and that the system is not a diagnostic tool. \pending{Insert 2--3 sentences with the real test accuracy, macro-F1, macro ROC-AUC and melanoma sensitivity of the best model, taken from results/model\_comparison.csv.}
+\end{abstract}
+
+\noindent\textbf{\small\textit{Keywords}---}\small skin lesion classification, dermoscopy, HAM10000, transfer learning, EfficientNet, ResNet50, Grad-CAM, explainable AI, risk scoring.
+
+% ------------------------------------------------------------------
+\section{Introduction}
+Skin cancer is among the most frequently diagnosed cancers, and outcomes depend strongly on early detection. Dermoscopy improves diagnostic accuracy over naked-eye examination, yet interpretation remains expertise-dependent. Deep convolutional neural networks have reached dermatologist-level performance on curated classification tasks \cite{esteva2017,haenssle2018}, and public benchmarks such as the ISIC challenges \cite{codella2018isic2018} and the HAM10000 dataset \cite{tschandl2018} have made reproducible research possible. Recent evidence also shows that human--AI collaboration can improve diagnostic accuracy, but that poorly designed or incorrect AI advice can harm clinicians \cite{tschandl2020}.
+
+Three practical problems limit the usefulness of many published systems: (1) \emph{evaluation leakage}, because HAM10000 contains several images of the same lesion and naive random splitting places near-duplicates in both training and test sets; (2) \emph{opacity}, because a bare class label does not show what the network used; and (3) \emph{lack of a graded output}, because users must interpret a probability vector. This work addresses all three within a single, openly reproducible pipeline, and is deliberately conservative about clinical claims.
+
+\textbf{Contributions.} (a) A lesion-level stratified split with an automatic leakage assertion; (b) a controlled comparison of a custom CNN, ResNet50 and EfficientNet-B0 under identical data, seed and training protocol; (c) a fully specified and inspectable risk-scoring rule that separates confidence, prototype risk and clinical risk; (d) Grad-CAM explanations and a Streamlit demonstrator performing real inference.
+
+% ------------------------------------------------------------------
+\section{Problem Statement}
+Given a dermoscopic image $x$, learn a classifier $f_\theta:x\mapsto \mathbf{p}\in\Delta^{6}$ over the seven classes $\mathcal{C}=\{\text{akiec, bcc, bkl, df, mel, nv, vasc}\}$ that (i) generalises to lesions unseen during training, (ii) is evaluated without lesion-level leakage, (iii) yields an interpretable scalar summary of the clinical concern implied by $\mathbf{p}$, and (iv) provides a visual explanation of the prediction. The task is severely imbalanced and asymmetric in cost: missing a melanoma is considerably worse than a false alarm.
+
+% ------------------------------------------------------------------
+\section{Literature Review}
+\textbf{Deep learning for skin lesions.} Esteva \emph{et al.} trained a deep CNN on a large clinical image set and compared it with dermatologists \cite{esteva2017}. Haenssle \emph{et al.} compared a dermoscopy CNN with a panel of dermatologists \cite{haenssle2018}. The ISIC challenges standardised lesion segmentation, attribute detection and seven-class classification \cite{codella2018isic2018}, and later work expanded the available data, e.g.\ BCN20000 \cite{combalia2019} and the patient-centric SIIM-ISIC data \cite{rotemberg2021}. Ensembles of multi-resolution EfficientNets with metadata have been used in challenge settings \cite{gessert2020}.
+
+\textbf{Architectures and transfer learning.} Residual networks ease the optimisation of very deep models \cite{he2016}; EfficientNet scales depth, width and resolution jointly \cite{tan2019}. ImageNet \cite{deng2009} pretraining provides transferable low-level features \cite{yosinski2014}, which is particularly valuable for medium-sized medical datasets.
+
+\textbf{Dataset.} HAM10000 collects 10{,}015 dermoscopic images of seven categories from two sites; the authors note that a lesion may be photographed several times \cite{tschandl2018}.
+
+\textbf{Explainability and reliability.} Grad-CAM localises the image regions that influence a class score \cite{selvaraju2017}, but saliency maps can be insensitive to model parameters and should not be over-interpreted \cite{adebayo2018}; the wider argument for interpretability in high-stakes decisions is made in \cite{rudin2019}. Modern networks tend to be over-confident \cite{guo2017}. Dermatology AI performance has been shown to degrade for under-represented skin tones and image sources \cite{daneshjou2022}.
+
+\textbf{Reference paper.} The reference study provided for this project, Das \emph{et al.} \cite{das2025}, proposes an AI-integrated smart bandage that combines pH, moisture, temperature and bacterial-activity biosensors with automated drug release for chronic wounds. It lists CNN backbones (ResNet-50, EfficientNet, MobileNetV3) for wound-image analysis alongside Random Forest, LSTM, K-Means and reinforcement learning components. Its text does not report training procedures, standard classification metrics (accuracy, F1, AUC) or a public benchmark dataset, and it acknowledges convenience sampling and a small single-site sample. It is therefore an \emph{adjacent} application-level reference rather than a methodological baseline; we use it to motivate image-based AI in wound and skin care and to identify what a reproducible, quantitatively evaluated and explainable counterpart should provide.
+
+% ------------------------------------------------------------------
+\section{Research Gap}
+From the reviewed work we identify four gaps that this study targets: (G1) many reports do not state whether lesion duplicates were kept within one split, which can inflate results; (G2) classifiers are often reported without any visual explanation; (G3) outputs are rarely accompanied by a transparent, auditable graded risk summary that is explicitly separated from confidence and from clinical risk; and (G4) application-oriented AI proposals, including the reference study \cite{das2025}, often omit the standard evaluation protocol and reproducibility details needed to compare methods. We address G1--G4 through the lesion-grouped split, Grad-CAM, the prototype risk module, and a fully scripted, seeded pipeline with per-class sensitivity and specificity.
+
+% ------------------------------------------------------------------
+\section{Proposed Methodology}
+Fig.~\ref{fig:pipeline} gives the overall pipeline. Images are split at lesion level, resized and normalised, augmented (training only), and passed to one of three CNNs. The softmax output feeds the risk module and, via the gradients of the predicted class, Grad-CAM. Evaluation is performed once on the held-out test set using the checkpoint selected on validation macro-F1.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.88\textwidth]{figures/fig_pipeline.png}
+\caption{Overview of the proposed framework.}\label{fig:pipeline}
+\end{figure*}
+
+% ------------------------------------------------------------------
+\section{Dataset Description}
+We use HAM10000 \cite{tschandl2018}: 10{,}015 dermoscopic images in seven categories, of which 53.3\% have histopathological confirmation (the remainder rely on follow-up, expert consensus or confocal microscopy). Images come from two sources and have varying native resolutions; the data are released under CC BY-NC 4.0. Table~\ref{tab:data} gives the documented class counts, and Fig.~\ref{fig:dist} shows the strong imbalance (nv $\approx$ 66.9\%, df $\approx$ 1.1\%). HAM10000 has no patient identifier, only a \texttt{lesion\_id}; this is the grouping key used for splitting.
+
+\begin{table}[t]\centering\caption{HAM10000 class distribution (documented counts \cite{tschandl2018})}\label{tab:data}
+\small\begin{tabular}{@{}llrr@{}}\toprule
+Code & Category & Images & \% \\\midrule
+nv & Melanocytic nevi & 6,705 & 66.9\\
+mel & Melanoma & 1,113 & 11.1\\
+bkl & Benign keratosis-like & 1,099 & 11.0\\
+bcc & Basal cell carcinoma & 514 & 5.1\\
+akiec & Actinic keratoses/IEC & 327 & 3.3\\
+vasc & Vascular lesions & 142 & 1.4\\
+df & Dermatofibroma & 115 & 1.1\\\midrule
+ & Total & 10,015 & 100\\\bottomrule\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering\includegraphics[width=0.85\columnwidth]{figures/fig_class_distribution.png}
+\caption{Class distribution of HAM10000.}\label{fig:dist}\end{figure}
+
+% ------------------------------------------------------------------
+\section{Data Preprocessing}
+\textbf{Lesion-level split.} A \texttt{StratifiedGroupKFold} procedure with groups $=$ \texttt{lesion\_id} and strata $=$ diagnosis yields approximately 70/15/15\% train/validation/test sets with class proportions preserved. All images of a lesion lie in exactly one split; the code asserts that no \texttt{lesion\_id} or \texttt{image\_id} is shared, and the split is stored for reproducibility (seed 42). Because whole lesions move together, the fractions are approximate. \pending{Insert the actual number of images and lesions per split from the console output of \texttt{python -m src.data\_preprocessing}.}
+
+\textbf{Resizing and normalisation.} Images are resized to $224\times224$ and scaled to $[0,1]$, then standardised with ImageNet statistics, $\hat{x}=(x-\mu)/\sigma$, matching the pretrained backbones.
+
+\textbf{Augmentation (training only).} Random resized crop (area scale 0.75--1.0, i.e.\ zoom), horizontal and vertical flips, rotation up to $\pm30^\circ$, and brightness/contrast (0.2), saturation (0.1) and hue (0.02) jitter. Validation and test data are only resized and normalised.
+
+\textbf{Imbalance.} The cross-entropy loss is weighted by inverse class frequency,
+\begin{equation}w_c^{\text{loss}}=\frac{N}{K\,n_c},\label{eq:cw}\end{equation}
+with $N$ training images, $K=7$ classes and $n_c$ images of class $c$ \cite{cui2019}. A weighted random sampler is provided as an alternative and is never combined with the weighted loss.
+
+% ------------------------------------------------------------------
+\section{Proposed Deep Learning Architectures}
+Fig.~\ref{fig:models} shows the three networks. The \emph{custom CNN} stacks four blocks of two $3\times3$ convolutions with batch normalisation \cite{ioffe2015} and ReLU followed by max-pooling (32/64/128/256 channels), global average pooling and a two-layer classifier with dropout; it serves as a from-scratch baseline. \emph{ResNet50} \cite{he2016} uses bottleneck residual blocks, $y=\mathcal{F}(x)+x$, whose identity shortcuts ease gradient flow. \emph{EfficientNet-B0} \cite{tan2019} uses mobile inverted-bottleneck blocks with squeeze-and-excitation and a compound-scaled depth/width/resolution. In both pretrained networks the final layer is replaced by dropout and a 7-way linear layer.
+
+\begin{figure*}[t]\centering\includegraphics[width=0.85\textwidth]{figures/fig_models.png}
+\caption{Architectures compared in this study. The green block is the target layer of Grad-CAM.}\label{fig:models}\end{figure*}
+
+% ------------------------------------------------------------------
+\section{Transfer Learning}
+Pretrained networks use features learned on ImageNet \cite{deng2009}; early layers capture edges and textures that transfer to dermoscopy \cite{yosinski2014}. Training has two stages: (1) the backbone is frozen and only the new head is trained for 3 epochs ($\text{lr}=10^{-3}$); (2) all layers are unfrozen and fine-tuned at $\text{lr}=10^{-4}$. Optimisation uses AdamW \cite{loshchilov2019} with weight decay $10^{-4}$, a ReduceLROnPlateau scheduler on validation macro-F1 (factor 0.5, patience 2), early stopping (patience 6) and checkpointing of the best validation macro-F1. The custom CNN is trained from scratch at $\text{lr}=10^{-3}$.
+
+% ------------------------------------------------------------------
+\section{Explainable AI Using Grad-CAM}
+For class $c$ and the feature maps $A^k$ of the last convolutional layer, Grad-CAM \cite{selvaraju2017} computes
+\begin{equation}\alpha_k^c=\frac{1}{Z}\sum_{i,j}\frac{\partial y^c}{\partial A^k_{ij}},\qquad
+L^c=\mathrm{ReLU}\Big(\sum_k \alpha_k^c A^k\Big),\label{eq:gradcam}\end{equation}
+which is bilinearly up-sampled to the input size, min--max normalised and overlaid on the image as a heat-map. Target layers are \texttt{layer4[-1]} (ResNet50), \texttt{features[-1]} (EfficientNet-B0) and the last ReLU of the final block (custom CNN). Grad-CAM shows \emph{where} the model looked; it does not prove that the reasoning is clinically valid \cite{adebayo2018}.
+
+% ------------------------------------------------------------------
+\section{Risk Scoring Methodology}
+Let $p_c$ be the softmax probability of class $c$. The prototype risk score is
+\begin{equation}R=100\sum_{c\in\mathcal{C}} w_c\,p_c,\qquad w_c\in[0,1],\label{eq:risk}\end{equation}
+with weights in Table~\ref{tab:risk}, chosen by the authors to reflect a coarse ordering (malignant $>$ pre-malignant/locally invasive $>$ benign). Bands are Low ($R<25$), Moderate ($25\le R<50$) and High ($R\ge50$). Two transparent safeguards apply: (i) if $p_{\text{mel}}\ge0.25$ the band is raised to at least Moderate; (ii) if $\max_c p_c<0.5$ the output is flagged as low-confidence. Every result is returned with the per-class contributions $100\,w_cp_c$.
+
+\begin{table}[t]\centering\caption{Prototype risk weights (author-defined; not clinically validated)}\label{tab:risk}
+\small\begin{tabular}{@{}lccccccc@{}}\toprule
+Class & mel & bcc & akiec & bkl & nv & df & vasc\\\midrule
+$w_c$ & 1.00 & 0.70 & 0.60 & 0.15 & 0.05 & 0.05 & 0.05\\\bottomrule\end{tabular}
+\end{table}
+
+\textbf{Three distinct quantities.} \emph{Model confidence} is $\max_c p_c$ and concerns the label only. The \emph{prototype risk score} $R$ is a research construct. \emph{Clinical risk} is established by a clinician, using the whole clinical picture and, where indicated, histopathology; it is not estimated here. $R$ is not a calibrated probability of cancer. Its limits are: weights are not derived from outcome data; it inherits classifier errors and miscalibration \cite{guo2017}; thresholds are arbitrary; and no clinical context is used.
+
+% ------------------------------------------------------------------
+\section{Experimental Setup}
+\textbf{Implementation.} Python, PyTorch/torchvision, scikit-learn, OpenCV and Streamlit; all code and the exact commands are in the project repository. \pending{State hardware actually used, e.g.\ GPU model / Colab T4, PyTorch version, batch size, epochs run, wall-clock time per model (see results/*/history.json).}
+
+\textbf{Metrics.} With a one-vs-rest confusion matrix per class (TP, FP, FN, TN):
+\begin{align}
+\text{Precision}&=\tfrac{TP}{TP+FP}, & \text{Sensitivity}&=\text{Recall}=\tfrac{TP}{TP+FN},\\
+\text{Specificity}&=\tfrac{TN}{TN+FP}, & F_1&=\tfrac{2PR}{P+R},
+\end{align}
+macro-$F_1=\frac1K\sum_c F_{1,c}$ (treats rare classes equally), weighted-$F_1$ (weights by support), and one-vs-rest ROC-AUC averaged over classes. Because nv dominates, accuracy alone is misleading, so macro-$F_1$ on validation is used for model selection and melanoma sensitivity/specificity are reported separately. Bootstrap (1000 resamples) 95\% confidence intervals are computed for accuracy and macro-$F_1$.
+
+\textbf{Protocol.} All models share the same seed, split and augmentation. The test set is used once, after model selection. \pending{State the number of random seeds; if only one seed was run, say that differences between models may lie within run-to-run variation.}
+
+% ------------------------------------------------------------------
+\section{Results and Discussion}
+\pending{This section must be completed with real outputs. Run \texttt{python -m src.evaluate --model all} and then \texttt{python research/fill\_results.py}; the tables and figures below fill in automatically when compiled with the generated files.}
+
+\IfFileExists{results_main.tex}{\input{results_main.tex}}{%
+\begin{table}[t]\centering\caption{Test-set performance (held-out, lesion-level split)}
+\small\begin{tabular}{@{}lccccc@{}}\toprule
+Model & Acc. & Macro-F1 & W-F1 & Macro-AUC & Mel sens.\\\midrule
+Custom CNN & \TBD & \TBD & \TBD & \TBD & \TBD\\
+ResNet50 & \TBD & \TBD & \TBD & \TBD & \TBD\\
+EfficientNet-B0 & \TBD & \TBD & \TBD & \TBD & \TBD\\\bottomrule\end{tabular}\end{table}}
+
+\begin{figure}[t]\centering
+\resultfig{figures_results/training_accuracy.png}{0.95\columnwidth}{training\_accuracy.png}\\[3pt]
+\resultfig{figures_results/training_loss.png}{0.95\columnwidth}{training\_loss.png}
+\caption{Training and validation accuracy / loss of the best model.}\end{figure}
+
+\begin{figure}[t]\centering
+\resultfig{figures_results/confusion_matrix.png}{0.98\columnwidth}{confusion\_matrix.png}
+\caption{Confusion matrix of the best model on the test set (counts and row-normalised).}\end{figure}
+
+\begin{figure}[t]\centering
+\resultfig{figures_results/roc_curves.png}{0.8\columnwidth}{roc\_curves.png}
+\caption{One-vs-rest ROC curves (melanoma in bold).}\end{figure}
+
+\begin{figure}[t]\centering
+\resultfig{figures_results/gradcam_example.png}{0.98\columnwidth}{a Grad-CAM example from results/gradcam\_visualizations}
+\caption{Grad-CAM: original, heat-map and overlay.}\end{figure}
+
+\textbf{Discussion.} \pending{Discuss, using your numbers only: which classes are confused (e.g.\ mel vs.\ nv and bkl); melanoma sensitivity versus specificity trade-off; whether Grad-CAM highlights the lesion or artefacts (rulers, hair, borders, skin markings); examples of failures; how risk bands behave on correctly and incorrectly classified images.}
+
+% ------------------------------------------------------------------
+\section{Model Comparison}
+\pending{Compare the three architectures from Table~\ref{tab:cmp} (accuracy, macro-F1, AUC, melanoma sensitivity, parameters, training time). Do not claim a model is better unless the difference exceeds the bootstrap confidence intervals.} Expected qualitative considerations, to be confirmed or refuted by the data: pretrained networks usually outperform a from-scratch baseline on small medical datasets, and EfficientNet-B0 has far fewer parameters than ResNet50 (about 5.3\,M versus 25.6\,M in the ImageNet-1k configurations).
+
+\IfFileExists{results_perclass.tex}{\input{results_perclass.tex}}{%
+\begin{table}[t]\centering\caption{Per-class sensitivity / specificity of the best model}\label{tab:cmp}
+\small\begin{tabular}{@{}lccc@{}}\toprule
+Class & Sensitivity & Specificity & AUC\\\midrule
+akiec, bcc, bkl, df, mel, nv, vasc & \TBD & \TBD & \TBD\\\bottomrule\end{tabular}\end{table}}
+
+% ------------------------------------------------------------------
+\section{Limitations}
+(1) A single public dataset of dermoscopic images from specific clinics, with limited skin-tone diversity \cite{daneshjou2022}; no external validation. (2) No patient ID, so splitting is lesion-level rather than patient-level; near-duplicates of a patient's different lesions could still correlate. (3) Roughly half of the labels lack histopathological confirmation \cite{tschandl2018}. (4) Softmax outputs are uncalibrated \cite{guo2017}, and the risk weights and thresholds are heuristic. (5) Grad-CAM is coarse and not a proof of correct reasoning \cite{adebayo2018}. (6) No clinical metadata or reader study. (7) \pending{Add limitations observed in your own experiments, e.g.\ single seed, limited epochs.}
+
+\section{Future Scope}
+External validation on ISIC and BCN20000 data \cite{combalia2019,rotemberg2021}; probability calibration (temperature scaling); metadata fusion (age, sex, site); ensembles and transformer backbones; uncertainty estimation; skin-tone-stratified evaluation; and a clinician study to validate or learn the risk weights from outcome data, including human--AI interaction effects \cite{tschandl2020}.
+
+\section{Conclusion}
+We presented a reproducible, leakage-aware and explainable pipeline for seven-class dermoscopic lesion classification with a transparent research-prototype risk score. The framework separates model confidence, prototype risk and clinical risk and is explicitly not a diagnostic device. \pending{Close with one or two sentences summarising your actual best result and its main caveat.}
+
+\section*{Acknowledgment}
+The author thanks \pending{guide / department}. The HAM10000 dataset is used under CC BY-NC 4.0.
+
+\balance
+\begin{thebibliography}{99}\small
+\bibitem{das2025} L.~Das, U.~R. Pandey, E.~Uchoi, and J.~Singh, ``AI-integrated smart bandage with automated wound monitoring and dynamic drug delivery system,'' in \emph{Proc. 2025 Int. Conf. Engineering, Technology \& Management (ICETM)}, IEEE, 2025, doi: 10.1109/ICETM63734.2025.11051581.
+\bibitem{tschandl2018} P.~Tschandl, C.~Rosendahl, and H.~Kittler, ``The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions,'' \emph{Sci. Data}, vol.~5, Art.~180161, 2018, doi: 10.1038/sdata.2018.161.
+\bibitem{esteva2017} A.~Esteva \emph{et al.}, ``Dermatologist-level classification of skin cancer with deep neural networks,'' \emph{Nature}, vol.~542, no.~7639, pp.~115--118, 2017.
+\bibitem{haenssle2018} H.~A. Haenssle \emph{et al.}, ``Man against machine: Diagnostic performance of a deep learning convolutional neural network for dermoscopic melanoma recognition in comparison to 58 dermatologists,'' \emph{Ann. Oncol.}, vol.~29, no.~8, pp.~1836--1842, 2018.
+\bibitem{codella2018isic2018} N.~Codella \emph{et al.}, ``Skin lesion analysis toward melanoma detection 2018: A challenge hosted by the International Skin Imaging Collaboration (ISIC),'' arXiv:1902.03368, 2019.
+\bibitem{combalia2019} M.~Combalia \emph{et al.}, ``BCN20000: Dermoscopic lesions in the wild,'' arXiv:1908.02288, 2019.
+\bibitem{rotemberg2021} V.~Rotemberg \emph{et al.}, ``A patient-centric dataset of images and metadata for identifying melanomas using clinical context,'' \emph{Sci. Data}, vol.~8, Art.~34, 2021.
+\bibitem{gessert2020} N.~Gessert, M.~Nielsen, M.~Shaikh, R.~Werner, and A.~Schlaefer, ``Skin lesion classification using ensembles of multi-resolution EfficientNets with meta data,'' \emph{MethodsX}, vol.~7, Art.~100864, 2020.
+\bibitem{tschandl2020} P.~Tschandl \emph{et al.}, ``Human--computer collaboration for skin cancer recognition,'' \emph{Nat. Med.}, vol.~26, pp.~1229--1234, 2020.
+\bibitem{daneshjou2022} R.~Daneshjou \emph{et al.}, ``Disparities in dermatology AI performance on a diverse, curated clinical image set,'' \emph{Sci. Adv.}, vol.~8, no.~32, Art.~eabq6147, 2022.
+\bibitem{he2016} K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE CVPR}, 2016, pp.~770--778.
+\bibitem{tan2019} M.~Tan and Q.~V. Le, ``EfficientNet: Rethinking model scaling for convolutional neural networks,'' in \emph{Proc. ICML (PMLR 97)}, 2019, pp.~6105--6114.
+\bibitem{deng2009} J.~Deng \emph{et al.}, ``ImageNet: A large-scale hierarchical image database,'' in \emph{Proc. IEEE CVPR}, 2009, pp.~248--255.
+\bibitem{yosinski2014} J.~Yosinski, J.~Clune, Y.~Bengio, and H.~Lipson, ``How transferable are features in deep neural networks?'' in \emph{Proc. NeurIPS}, vol.~27, 2014, pp.~3320--3328.
+\bibitem{ioffe2015} S.~Ioffe and C.~Szegedy, ``Batch normalization: Accelerating deep network training by reducing internal covariate shift,'' in \emph{Proc. ICML}, 2015, pp.~448--456.
+\bibitem{loshchilov2019} I.~Loshchilov and F.~Hutter, ``Decoupled weight decay regularization,'' in \emph{Proc. ICLR}, 2019.
+\bibitem{cui2019} Y.~Cui, M.~Jia, T.-Y. Lin, Y.~Song, and S.~Belongie, ``Class-balanced loss based on effective number of samples,'' in \emph{Proc. IEEE CVPR}, 2019, pp.~9268--9277.
+\bibitem{selvaraju2017} R.~R. Selvaraju \emph{et al.}, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. IEEE ICCV}, 2017, pp.~618--626.
+\bibitem{adebayo2018} J.~Adebayo \emph{et al.}, ``Sanity checks for saliency maps,'' in \emph{Proc. NeurIPS}, vol.~31, 2018.
+\bibitem{rudin2019} C.~Rudin, ``Stop explaining black box machine learning models for high stakes decisions and use interpretable models instead,'' \emph{Nat. Mach. Intell.}, vol.~1, pp.~206--215, 2019.
+\bibitem{guo2017} C.~Guo, G.~Pleiss, Y.~Sun, and K.~Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. ICML}, 2017, pp.~1321--1330.
+\end{thebibliography}
+\end{document}

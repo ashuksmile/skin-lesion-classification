@@ -1,0 +1,32 @@
+Model: custom_cnn   |   Test images: 1441
+
+              precision    recall  f1-score   support
+
+       akiec     0.1226    0.3824    0.1857        34
+         bcc     0.3379    0.5506    0.4188        89
+         bkl     0.2576    0.3036    0.2787       168
+          df     0.1538    0.4444    0.2286         9
+         mel     0.2098    0.5890    0.3094       146
+          nv     0.9859    0.5021    0.6653       974
+        vasc     0.2333    0.6667    0.3457        21
+
+    accuracy                         0.4899      1441
+   macro avg     0.3287    0.4912    0.3474      1441
+weighted avg     0.7458    0.4899    0.5502      1441
+
+Per-class sensitivity / specificity / AUC (one-vs-rest)
+class        sens     spec      AUC  support
+akiec      0.3824   0.9339   0.8597       34
+bcc        0.5506   0.9290   0.8805       89
+bkl        0.3036   0.8845   0.6950      168
+df         0.4444   0.9846   0.9494        9
+mel        0.5890   0.7498   0.7673      146
+nv         0.5021   0.9850   0.8566      974
+vasc       0.6667   0.9676   0.9732       21
+
+Accuracy          : 0.4899  (95% CI 0.4643-0.5135)
+Balanced accuracy : 0.4912
+Macro F1          : 0.3474  (95% CI 0.3046-0.3845)
+Weighted F1       : 0.5502
+Macro ROC-AUC     : 0.8545
+Melanoma          : sensitivity 0.5890, specificity 0.7498, AUC 0.7673
